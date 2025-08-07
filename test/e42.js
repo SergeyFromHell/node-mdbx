@@ -1,6 +1,6 @@
 "use strict";
 
-const MDBX = require('../lib/nativemou.js');
+const MDBX = require('../lib/native.js');
 const { CppMdbx } = MDBX;
 const db = new CppMdbx({
   path: 'e42',
