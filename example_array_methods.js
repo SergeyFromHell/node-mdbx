@@ -1,6 +1,6 @@
 "use strict";
 
-const MDBX = require('./lib/nativemou.js');
+const MDBX = require('./lib/native.js');
 const { CppMdbx } = MDBX;
 
 // Example demonstrating new Array-like methods: forEach, stat, keys, shift, pop
