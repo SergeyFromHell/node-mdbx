@@ -66,19 +66,26 @@ CppMdbx::CppMdbx(const Napi::CallbackInfo& info) : ObjectWrap(info) {
         };
     };
 
-    const DbEnvParameters dbEnvParameters = {
-        .dbPath = dbPath,
-        .readOnly = readOnly,
-        .pageSize = pageSize,
-        .maxDbs = maxDbs,
-        .stringKeyMode = stringKeyMode,
-        .stringValueMode = stringValueMode,
-        .syncMode = syncMode
+    DbEnvParameters dbEnvParameters{
+        dbPath,
+        readOnly,
+        pageSize,
+        maxDbs,
+        stringKeyMode,
+        stringValueMode,
+        syncMode
     };
-    _dbEnvPtr.reset(new DbEnv());
-    _dbEnvPtr->Open(dbEnvParameters);
 
-    _cppDbiConstructor = Napi::Persistent(CppDbi::GetClass(env));
+    try {
+        _dbEnvPtr.reset(new DbEnv());
+        _dbEnvPtr->Open(dbEnvParameters);
+    } catch (const std::exception &e) {
+        _dbClose();
+        throw Napi::Error::New(env, e.what());
+    } catch (...) {
+        _dbClose();
+        throw Napi::Error::New(env, "Unknown error during DbEnv initialization.");
+    }
 }
 
 Napi::Value CppMdbx::Close(const Napi::CallbackInfo& info) {
@@ -87,6 +94,12 @@ Napi::Value CppMdbx::Close(const Napi::CallbackInfo& info) {
     _dbClose();
 
     return env.Undefined();
+}
+
+Napi::Value CppMdbx::Version(const Napi::CallbackInfo& info) {
+    std::string version = "mdbx v" + std::to_string(MDBX_VERSION_MAJOR);
+    version += "." + std::to_string(MDBX_VERSION_MINOR);
+    return Napi::Value::From(info.Env(), version);
 }
 
 void CppMdbx::_checkOpened(Napi::Env env) {
@@ -108,10 +121,12 @@ Napi::Function CppMdbx::GetClass(Napi::Env env) {
         CppMdbx::InstanceMethod("abortTransaction", &CppMdbx::AbortTransaction),
         CppMdbx::InstanceMethod("commitTransaction", &CppMdbx::CommitTransaction),
         CppMdbx::InstanceMethod("hasTransaction", &CppMdbx::HasTransaction),
+
+        CppMdbx::InstanceMethod("version", &CppMdbx::Version)
     });
 }
 
-void CppMdbx::_dbClose() {
+void CppMdbx::_dbClose() {   
     if (_dbEnvPtr)
         _dbEnvPtr->Close();
     _dbEnvPtr.reset();
@@ -144,18 +159,12 @@ Napi::Value CppMdbx::GetDbi(const Napi::CallbackInfo &info) {
 
     _checkOpened(env);
 
-    Napi::Value nameValue = info[0];
-    std::string name;
-    if (!nameValue.IsNull() && !nameValue.IsUndefined())
-        name = nameValue.ToString();
-    
-    return wrapException(env, [&]() -> Napi::Value {
-        MDBX_dbi dbi = _dbEnvPtr->OpenDbi(name);
-        Napi::Value cppDbiValue = _cppDbiConstructor.New({});
-        CppDbi *cppDbi = CppDbi::Unwrap(cppDbiValue.ToObject());
-        cppDbi->Init(_dbEnvPtr, dbi, name);
-        return cppDbiValue;
-    });
+    // создаем новый объект CppDbi
+    auto obj = CppDbi::ctor.New({});
+    auto ptr = CppDbi::Unwrap(obj);
+    ptr->Init(_dbEnvPtr, info);
+
+    return obj;
 }
 
 Napi::Value CppMdbx::ClearDbi(const Napi::CallbackInfo &info) {

@@ -37,8 +37,14 @@ class DbEnv {
 public:
     void Open(const DbEnvParameters &parameters);
     void Close();
-    bool IsOpened();
-    bool IsReadOnly();
+
+    bool IsOpened() const {
+        return _env != NULL;
+    }
+
+    bool IsReadOnly() const {
+        return _readOnly;
+    }
 
     MDBX_dbi OpenDbi(const std::string &name);
     void ClearDbi(const std::string &name, bool remove);
@@ -46,24 +52,45 @@ public:
     void BeginTransaction();
     void CommitTransaction();
     void AbortTransaction();
-    bool HasTransaction();
-    MDBX_txn * GetTransaction();
-    bool IsStale(const std::string &name, MDBX_dbi dbi);
-    bool IsStringKeyMode();
-    bool IsStringValueMode();
+
+    bool HasTransaction() const {
+        return _txn != NULL;
+    }
+
+    MDBX_txn * GetTransaction() const {
+        _checkTransaction();
+        return _txn;
+    }
+
+    bool IsStringKeyMode() const {
+        return _stringKeyMode;
+    }
+
+    bool IsStringValueMode() const {
+        return _stringValueMode;
+    }
 
     ~DbEnv();
 
 private:
-    void _checkTransaction();
-    void _checkNotTransaction();
-    void _checkOpened();
+    void _checkTransaction() const {
+        if (_txn == NULL)
+            throw DbException("No transaction started.");
+    }
+
+    void _checkNotTransaction() const {
+        if (_txn != NULL)
+            throw DbException("Multiple parallel transactions.");
+    }
+
+    void _checkOpened() const {
+        if (_env == NULL)
+            throw DbException("Closed.");
+    }
 
     bool _readOnly = false;
     bool _stringKeyMode = true;
     bool _stringValueMode = false;
     MDBX_env *_env = NULL;
     MDBX_txn *_txn = NULL;
-    std::map<std::string, MDBX_dbi> _openedDbis;
-    std::set<std::string> _pendingTransactionDbis;
 };

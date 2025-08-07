@@ -1,5 +1,4 @@
 var spawnSync = require('child_process').spawnSync;
-var os = require('os');
 
 function exec(cmd) {
     const { status } = spawnSync(cmd, {
@@ -9,9 +8,4 @@ function exec(cmd) {
     process.exit(status);
 }
 
-if (os.type() === 'Linux' || os.type() === 'Darwin') 
-   exec("npx @sergeyfromhell/cmake-js rebuild"); 
-else if (os.type() === 'Windows_NT') 
-   exec("npx @sergeyfromhell/cmake-js rebuild --config RelWithDebInfo");
-else
-   throw new Error("Unsupported OS found: " + os.type());
+exec("npx cmake-js rebuild --config Release --CDMDBX_TXN_CHECKOWNER=OFF --CDMDBX_BUILD_CXX=OFF --CDMDBX_ENABLE_TESTS=OFF --CDMDBX_BUILD_SHARED_LIBRARY=OFF --CDMDBX_BUILD_TOOLS=OFF --CDMDBX_INSTALL_STATIC=ON");

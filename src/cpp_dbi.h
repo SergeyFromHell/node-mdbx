@@ -5,36 +5,49 @@
 #include "db_env.h"
 #include "utils.h"
 
-class CppDbi : public Napi::ObjectWrap<CppDbi>
+class CppDbi 
+    : public Napi::ObjectWrap<CppDbi>
 {
 public:
+    static Napi::FunctionReference ctor;
+
     CppDbi(const Napi::CallbackInfo & info);
 
-    static Napi::Function GetClass(Napi::Env env);
+    static void Init(Napi::Env env, Napi::Object exports);
 
-    void Init(const DbEnvPtr &dbEnvPtr, MDBX_dbi dbDbi, const std::string &name);
-
-    Napi::Value IsStale(const Napi::CallbackInfo& info);
+    void Init(const DbEnvPtr &dbEnvPtr, const Napi::CallbackInfo& info);
 
     Napi::Value Put(const Napi::CallbackInfo& info);
     Napi::Value Get(const Napi::CallbackInfo& info);
     Napi::Value Del(const Napi::CallbackInfo& info);
     Napi::Value Has(const Napi::CallbackInfo& info);
-
-    Napi::Value FirstKey(const Napi::CallbackInfo& info);
-    Napi::Value LastKey(const Napi::CallbackInfo& info);
-    Napi::Value NextKey(const Napi::CallbackInfo& info);
-    Napi::Value PrevKey(const Napi::CallbackInfo& info);
-    Napi::Value LowerBoundKey(const Napi::CallbackInfo& info);
+    Napi::Value ForEach(const Napi::CallbackInfo& info);
+    Napi::Value Stat(const Napi::CallbackInfo& info);
+    Napi::Value Keys(const Napi::CallbackInfo& info);
+    Napi::Value Shift(const Napi::CallbackInfo& info);
+    Napi::Value Pop(const Napi::CallbackInfo& info);
 
 private:
-    void _check(Napi::Env &env);
-    Napi::Value _outKey(Napi::Buffer<char> &buffer);
-    Napi::Value _outValue(Napi::Buffer<char> &buffer);
+    void _check(Napi::Env &env) const 
+    {
+        if (!_getEnvPtr(env)->IsOpened())
+            throw Napi::Error::New(env, "env closed");
+    }  
 
-    DbEnvPtr _dbEnvPtr;
-    MDBX_dbi _dbDbi = 0;
-    std::string _name;
-    buffer_t _keyBuffer;
-    buffer_t _valueBuffer;
+    std::shared_ptr<DbEnv> _getEnvPtr(Napi::Env env) const
+    {
+        auto ptr = env_.lock();
+        if (!ptr)
+            throw Napi::Error::New(env, "env closed");
+        return ptr;
+    }
+
+    Napi::Value Get(Napi::Env env, const MDBX_val& key);
+    // новый размещения данных
+    Napi::Value Put(Napi::Env env, const MDBX_val& key, MDBX_val& value);
+
+    std::weak_ptr<DbEnv> env_{};
+    MDBX_dbi dbi_{};
+    std::string key_buf_{};
+    std::string val_buf_{};
 };

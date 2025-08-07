@@ -1,17 +1,24 @@
 {
   "main": "lib/binding.js",
   "dependencies": {
-    "@sergeyfromhell/cmake-js": "^6.1.0",
-    "node-addon-api": "^3.0.1"
+    "cmake-js": "^7.3.1",
+    "node-addon-api": "^8.5.0"
   },
   "scripts": {
     "test": "node --napi-modules ./test/test_binding.js",
+    "e2": "node --napi-modules ./test/e2.js",
+    "e3": "node --napi-modules ./test/e3.js",
+    "e4": "node --napi-modules ./test/e4.js",
+    "e42": "node --napi-modules ./test/e42.js",
+    "e5": "node --napi-modules ./test/e5.js",
+    "e6": "node --napi-modules ./test/e6.js",
+    "e7": "node --napi-modules ./test/shift_pop.js",
     "build": "node build.js",
     "install": "node build.js"
   },
   "gypfile": true,
   "name": "node-mdbx",
-  "version": "0.4.0",
+  "version": "0.4.14",
   "description": "Node bindings for mdbx.",
   "repository": {
     "type": "git",

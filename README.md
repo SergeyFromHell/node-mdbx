@@ -4,6 +4,8 @@ This module contains [libmdbx](https://gitflic.ru/project/erthink/libmdbx) bindi
 MDBX is a fork of well-known LMDB embeddable database. It contains various fixes and improvements.
 See [libmdbx](https://gitflic.ru/project/erthink/libmdbx) for details.
 
+**Note**: This version features an updated DBI API with Array-like methods (`forEach`, `keys`, `shift`, `pop`, `stat`) for easier database manipulation, replacing traditional cursor-based operations.
+
 Warning! For the moment, the MDBX version used here is outdated and does not contain latest fixes and enhancements.
 
 Supported platforms:
@@ -27,7 +29,7 @@ npm install node-mdbx
 ```
 
 ## Usage
-See [API](#api) for details.
+See [API](#api) for details. For a comprehensive example using the new Array-like methods, see [example_array_methods.js](example_array_methods.js).
 
 ```js
 const MDBX = require('node-mdbx');
@@ -83,15 +85,26 @@ const result = db.transact(txn => {
   // undefined
   dbi.get('key')
   
-  ...
+  // Add some test data
+  dbi.put('apple', 'fruit');
+  dbi.put('banana', 'fruit');
+  dbi.put('carrot', 'vegetable');
   
-  // iterate over all values:
-  for (let key = dbi.first(); key != null; key = dbi.next(key)) {
-    console.log([
-      key,
-      String(dbi.get(key)),
-    ]);
-  }
+  // Use new array-like methods
+  console.log('All keys:', dbi.keys()); // ['apple', 'banana', 'carrot']
+  
+  // Iterate through all items
+  dbi.forEach((key, value, index) => {
+    console.log(`${index}: ${key} = ${value}`);
+  });
+  
+  // Get database statistics
+  const stats = dbi.stat();
+  console.log(`Database has ${stats.entries} entries`);
+  
+  // Remove first and last items (like Array.shift() and Array.pop())
+  const first = dbi.shift(); // {key: 'apple', value: 'fruit'}
+  const last = dbi.pop();    // {key: 'carrot', value: 'vegetable'}
   
   // returned value will be passed as a result of .transact call:
   return 'someresult';
@@ -195,15 +208,18 @@ If *remove* == true than all corresponding dbi objects will be invalidated. To r
 with the same name, one should use .getDbi(*name*) afterwards.
 
 # class *DBI*
+
+The DBI class provides methods for database operations. This implementation focuses on high-level Array-like methods for easier data manipulation, replacing traditional cursor-based iteration.
+
 - [DBI#put()](#putkey-value)
 - [DBI#get()](#getkey)
 - [DBI#has()](#haskey)
 - [DBI#del()](#delkey)
-- [DBI#first()](#first)
-- [DBI#last()](#last)
-- [DBI#next()](#nextkey)
-- [DBI#prev()](#prevkey)
-- [DBI#lowerBound()](#lowerboundkey)
+- [DBI#forEach()](#foreachcallback)
+- [DBI#stat()](#stat)
+- [DBI#keys()](#keys)
+- [DBI#shift()](#shift)
+- [DBI#pop()](#pop)
 
 ### .put(*key*, *value*)
 Set value of a key. Key and value should be Buffer or string.
@@ -217,22 +233,142 @@ Returns true if *key* exists. Returns false otherwise.
 ### .del(*key*)
 Deletes *key*.
 
-### .first()
-Returns the smallest (lexicographically) key in Dbi. If there are no keys returns undefined.
+### .forEach(*callback*)
+Iterates through all key-value pairs in the database and calls the provided callback function for each pair.
+The callback receives three parameters: `(key, value, index)`.
+- `key` - the key (Buffer or string, depending on keyMode)
+- `value` - the value (Buffer or string, depending on valueMode)  
+- `index` - the zero-based index of the current iteration
 
-### .last()
-Returns the biggest (lexicographically) key in Dbi. If there are no keys returns undefined.
+If the callback returns `false`, the iteration stops early.
 
-### .next(*key*)
-Returns the smallest (lexicographically) key greater than the given input *key*.
-It there are no such a keys, returns undefined.
+Example:
+```js
+dbi.forEach((key, value, index) => {
+  console.log(`${index}: ${key} = ${value}`);
+  // Return false to stop iteration early
+  if (index >= 10) return false;
+});
+```
 
-### .prev(*key*)
-Returns the largest (lexicographically) key less than the given input *key*.
-It there are no such a keys, returns undefined.
+### .stat()
+Returns database statistics as an object with the following properties:
+- `pageSize` - page size in bytes
+- `depth` - depth of the B-tree
+- `branchPages` - number of internal (branch) pages
+- `leafPages` - number of leaf pages
+- `overflowPages` - number of overflow pages
+- `entries` - number of data items
+- `modTxnId` - ID of the last used transaction
 
-### .lowerBound(*key*)
-Returns the smallest (lexicographically) key greater or equal to the given input *key*.
-It there are no such a keys, returns undefined.
+Example:
+```js
+const stats = dbi.stat();
+console.log(`Database has ${stats.entries} entries using ${stats.leafPages} leaf pages`);
+```
+
+### .keys()
+Returns an array of all keys in the database. Keys are returned in lexicographical order.
+The return type depends on the keyMode setting ('string' or 'buffer').
+
+Example:
+```js
+const allKeys = dbi.keys();
+console.log(`Found ${allKeys.length} keys:`, allKeys);
+```
+
+### .shift()
+Removes and returns the first (smallest lexicographically) key-value pair from the database.
+Returns an object with `key` and `value` properties, or `undefined` if the database is empty.
+This is similar to `Array.prototype.shift()`.
+
+Example:
+```js
+const firstItem = dbi.shift();
+if (firstItem) {
+  console.log(`Removed first item: ${firstItem.key} = ${firstItem.value}`);
+} else {
+  console.log('Database is empty');
+}
+```
+
+### .pop()
+Removes and returns the last (largest lexicographically) key-value pair from the database.
+Returns an object with `key` and `value` properties, or `undefined` if the database is empty.
+This is similar to `Array.prototype.pop()`.
+
+Example:
+```js
+const lastItem = dbi.pop();
+if (lastItem) {
+  console.log(`Removed last item: ${lastItem.key} = ${lastItem.value}`);
+} else {
+  console.log('Database is empty');
+}
+```
+
+## Array-like Methods Usage Example
+
+The new Array-like methods provide a more intuitive way to work with MDBX databases, eliminating the need for manual cursor management:
+
+```js
+const MDBX = require('node-mdbx');
+const db = new MDBX({
+  path: '/tmp/array_example',
+  keyMode: 'string',
+  valueMode: 'string'
+});
+
+db.transact(txn => {
+  const dbi = txn.getDbi('main');
+  
+  // Add some data
+  dbi.put('apple', 'fruit');
+  dbi.put('banana', 'fruit');
+  dbi.put('carrot', 'vegetable');
+  
+  // Get all keys (replaces manual cursor iteration)
+  console.log('All keys:', dbi.keys());
+  // Output: ['apple', 'banana', 'carrot']
+  
+  // Iterate through all items (replaces cursor-based loops)
+  dbi.forEach((key, value, index) => {
+    console.log(`${index}: ${key} is a ${value}`);
+  });
+  
+  // Get database statistics
+  const stats = dbi.stat();
+  console.log(`Database contains ${stats.entries} items`);
+  
+  // Remove first and last items (queue/stack operations)
+  const first = dbi.shift();
+  console.log(`Removed first: ${first.key} = ${first.value}`);
+  
+  const last = dbi.pop();
+  console.log(`Removed last: ${last.key} = ${last.value}`);
+  
+  console.log('Remaining keys:', dbi.keys());
+});
+```
+
+## API Changes
+
+This version introduces a simplified, high-level API for database operations:
+
+**Removed methods** (cursor-based):
+- `dbi.first()` - use `dbi.keys()[0]` or `dbi.shift()` for first element
+- `dbi.last()` - use `dbi.keys().slice(-1)[0]` or `dbi.pop()` for last element  
+- `dbi.next(key)` - use `dbi.forEach()` or `dbi.keys()` for iteration
+- `dbi.prev(key)` - use `dbi.forEach()` or `dbi.keys()` for iteration
+- `dbi.lowerBound(key)` - use `dbi.keys().filter()` or custom logic
+
+**New methods** (Array-like):
+- `dbi.forEach(callback)` - iterate through all key-value pairs
+- `dbi.keys()` - get array of all keys
+- `dbi.stat()` - get database statistics
+- `dbi.shift()` - remove and return first element
+- `dbi.pop()` - remove and return last element
+
+These changes provide a more intuitive and JavaScript-native way to work with MDBX databases.
 
 

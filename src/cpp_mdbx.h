@@ -17,6 +17,7 @@ public:
     Napi::Value HasTransaction(const Napi::CallbackInfo&);
     Napi::Value CommitTransaction(const Napi::CallbackInfo&);
     Napi::Value AbortTransaction(const Napi::CallbackInfo&);
+    Napi::Value Version(const Napi::CallbackInfo&);
     
     static Napi::Function GetClass(Napi::Env);
 
@@ -27,5 +28,4 @@ private:
     void _checkOpened(Napi::Env);
     
     DbEnvPtr _dbEnvPtr;
-    Napi::FunctionReference _cppDbiConstructor;
 };

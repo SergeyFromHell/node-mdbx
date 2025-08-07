@@ -50,25 +50,11 @@ void DbEnv::Close() {
         _env = NULL;
         _readOnly = false;
         _txn = NULL;
-        _pendingTransactionDbis.clear();
-        _openedDbis.clear();
     };
-}
-
-bool DbEnv::IsOpened() {
-    return _env != NULL;
-}
-
-bool DbEnv::IsReadOnly() {
-    return _readOnly;
 }
 
 MDBX_dbi DbEnv::OpenDbi(const std::string &name) {
     _checkOpened();
-
-    auto it = _openedDbis.find(name);
-    if (it != _openedDbis.end())
-        return it->second;
 
     int rc = MDBX_SUCCESS;
     MDBX_dbi dbi = 0;
@@ -99,29 +85,18 @@ MDBX_dbi DbEnv::OpenDbi(const std::string &name) {
         throw;
     };
 
-    _openedDbis.emplace(name, dbi);
-    if (_txn != NULL)
-        _pendingTransactionDbis.insert(name);
     return dbi;
 }
 
 void DbEnv::ClearDbi(const std::string &name, bool remove) {
     _checkTransaction();
     MDBX_dbi dbi = OpenDbi(name);
-    if (remove)
-        _openedDbis.erase(name);
     const int rc = mdbx_drop(_txn, dbi, remove);
     CheckMdbxResult(rc);
 }
 
-void DbEnv::_checkOpened() {
-    if (_env == NULL)
-        throw DbException("Closed.");
-}
-
 void DbEnv::BeginTransaction() {
     _checkNotTransaction();
-
     MDBX_txn_flags_t txnFlags = MDBX_TXN_READWRITE;
     if (_readOnly)
         txnFlags |= MDBX_TXN_RDONLY;
@@ -135,8 +110,6 @@ void DbEnv::CommitTransaction() {
     const int rc = mdbx_txn_commit(_txn);
     _txn = NULL;
 
-    _pendingTransactionDbis.clear();
-
     CheckMdbxResult(rc);
 }
 
@@ -146,44 +119,7 @@ void DbEnv::AbortTransaction() {
     const int rc = mdbx_txn_abort(_txn);
     _txn = NULL;
 
-    for (const auto &name : _pendingTransactionDbis)
-        _openedDbis.erase(name);
-
-    _pendingTransactionDbis.clear();
-
     CheckMdbxResult(rc);
-}
-
-bool DbEnv::HasTransaction() {
-    return _txn != NULL;
-}
-
-MDBX_txn * DbEnv::GetTransaction() {
-    _checkTransaction();
-    return _txn;
-}
-
-bool DbEnv::IsStale(const std::string &name, MDBX_dbi dbi) {
-    auto it = _openedDbis.find(name);
-    return it == _openedDbis.end() || it->second != dbi;
-}
-
-bool DbEnv::IsStringKeyMode() {
-    return _stringKeyMode;
-}
-
-bool DbEnv::IsStringValueMode() {
-    return _stringValueMode;
-}
-
-void DbEnv::_checkTransaction() {
-    if (_txn == NULL)
-        throw DbException("No transaction started.");
-}
-
-void DbEnv::_checkNotTransaction() {
-    if (_txn != NULL)
-        throw DbException("Multiple parallel transactions.");
 }
 
 DbEnv::~DbEnv() {

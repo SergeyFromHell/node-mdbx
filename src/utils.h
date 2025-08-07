@@ -6,38 +6,38 @@
 #include <napi.h>
 #include "mdbx.h"
 
-typedef std::vector<char> buffer_t;
+static inline MDBX_val get(Napi::Env env, const Napi::Value &from, std::string& holder) 
+{
+    if (from.IsBuffer())        
+    {
+        auto key = from.As<Napi::Buffer<char>>();
+        return MDBX_val{key.Data(), key.Length()};
+    }
 
-static void ExtractBuffer(const Napi::Value &from, buffer_t &to) {
-    if (from.IsString()) {
-        std::string s = from.As<Napi::String>().Utf8Value();
-        to.clear();
-        to.reserve(s.size());
-        std::copy(s.begin(), s.end(), std::back_inserter(to));
-    } else if (from.IsBuffer()) {
-        auto b = from.As<Napi::Buffer<char>>();
-        size_t size = b.Length();
-        const char *data = b.Data();
-        to.clear();
-        to.reserve(size);
-        std::copy(data, data + size, std::back_inserter(to));
-    } else {
-        const Napi::Env env = from.Env();
-        throw Napi::Error::New(env, "Bad input. Should be a string or a buffer.");
-    };
+    if (from.IsString())
+    {
+        size_t length;
+        napi_status status =
+            napi_get_value_string_utf8(env, from, nullptr, 0, &length);
+        NAPI_THROW_IF_FAILED(env, status, "");
+
+        holder.reserve(length + 1);
+        holder.resize(length);
+
+        status = napi_get_value_string_utf8(
+            env, from, holder.data(), holder.capacity(), nullptr);
+        NAPI_THROW_IF_FAILED(env, status, "");
+
+        return MDBX_val{holder.data(), holder.size()};
+    }
+
+    throw Napi::Error::New(env, "expected string or buffer");
+    return {};
 }
-
-static MDBX_val CreateMdbxVal(const buffer_t &buffer) {
-    MDBX_val val;
-    val.iov_base = (void *) buffer.data();
-    val.iov_len = buffer.size();
-    return val;
-}
-
 
 // Throwing other than Napi::Error from C++ code to calling JS code leads to program termination
-template<typename F>
-static auto wrapException(Napi::Env env, const F &f) {
+template<class F>
+static auto wrapException(Napi::Env env, F f) {
     try {
         return f();
     } catch(Napi::Error &) {
